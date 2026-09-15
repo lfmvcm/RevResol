@@ -66,7 +66,7 @@ CONFIG_DEFAULT = {
     "smtp_password": "",
     "email_from": "",
     "email_to": "",
-    "reporte_hora": "09:00",
+    "reporte_hora": "17:00",
     "reporte_activo": True,
     "lce_url": "https://www.sii.cl/ayudas/ayudas_por_servicios/2047-inscritos_{anyo}-2381.html",
     "lce_anyo": 2025,
@@ -886,7 +886,7 @@ def enviar_reporte_diario(cfg: dict[str, Any]) -> bool:
 def _reporte_si_procede(cfg: dict[str, Any], registrar: Any) -> None:
     if not cfg.get("reporte_activo", True):
         return
-    hora_str = str(cfg.get("reporte_hora", "09:00")).strip()
+    hora_str = str(cfg.get("reporte_hora", "17:00")).strip()
     ahora = datetime.now()
     if ahora.strftime("%H:%M") < hora_str:
         return
@@ -895,7 +895,11 @@ def _reporte_si_procede(cfg: dict[str, Any], registrar: Any) -> None:
         return
     try:
         ok = enviar_reporte_diario(cfg)
-        registrar(f"Reporte diario {'enviado' if ok else 'no enviado/falló'}.")
+        if ok:
+            registrar("Reporte diario enviado.")
+            notify_toast("Reporte Diario SII", "Reporte diario enviado correctamente.", "")
+        else:
+            registrar("Reporte diario no enviado (sin resoluciones nuevas).")
     except (OSError, TimeoutError) as e:
         registrar(f"Error en reporte diario: {e}")
 
