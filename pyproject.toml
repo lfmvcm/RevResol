@@ -1,0 +1,49 @@
+[project]
+name = "sii-resoluciones"
+version = "1.0.0"
+description = "Monitor de resoluciones del SII de Chile - Descarga, indexa y notifica resoluciones normativas"
+requires-python = ">=3.10"
+readme = "README.md"
+license = {text = "MIT"}
+authors = [
+    {name = "Monitor Resoluciones SII"},
+]
+
+dependencies = [
+    "pypdf>=5.0",
+    "python-dotenv>=1.0",
+    "winotify>=1.0; sys_platform == 'win32'",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0",
+    "pytest-cov>=5.0",
+    "mypy>=1.10",
+    "ruff>=0.5",
+]
+
+[project.scripts]
+sii-resoluciones = "sii_resoluciones:main"
+
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.backends._legacy:_Backend"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = ["-v", "--tb=short", "--cov=sii_resoluciones", "--cov-report=term-missing"]
+
+[tool.mypy]
+python_version = "3.10"
+strict = true
+warn_return_any = true
+warn_unused_configs = true
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "W", "UP", "B"]
+ignore = ["E501"]
