@@ -17,7 +17,6 @@ from sii_resoluciones import (
     resolve_paths,
 )
 
-
 # ─── Tests de parser de resoluciones ───
 
 class TestResolucionesParser:
