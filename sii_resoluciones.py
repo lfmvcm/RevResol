@@ -4,7 +4,6 @@ import html
 import json
 import logging
 import os
-import platform
 import re
 import subprocess
 import sys
@@ -12,10 +11,9 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
-import webbrowser
 from datetime import datetime
 from html.parser import HTMLParser
-from typing import Any, Optional
+from typing import Any
 
 try:
     from dotenv import load_dotenv
@@ -23,13 +21,17 @@ try:
 except ImportError:
     pass
 
+pypdf: Any
 try:
-    import pypdf
+    import pypdf as _pypdf
+    pypdf = _pypdf
 except ImportError:
     pypdf = None
 
+winotify: Any
 try:
-    import winotify
+    import winotify as _winotify
+    winotify = _winotify
 except ImportError:
     winotify = None
 
@@ -81,7 +83,7 @@ MESES = {
 def load_config() -> dict[str, Any]:
     cfg: dict[str, Any] = {}
     if os.path.exists(CONFIG_FILE):
-        with open(CONFIG_FILE, "r", encoding="utf-8") as f:
+        with open(CONFIG_FILE, encoding="utf-8") as f:
             cfg = json.load(f)
     merged = dict(CONFIG_DEFAULT)
     merged.update(cfg)
@@ -111,7 +113,7 @@ def asegurar_dirs() -> None:
         os.makedirs(d, exist_ok=True)
 
 
-def ruta_local(p: Optional[str]) -> Optional[str]:
+def ruta_local(p: str | None) -> str | None:
     if not p:
         return p
     return p if os.path.isabs(p) else os.path.join(BASE_DIR, p)
@@ -147,11 +149,11 @@ class ResolucionesParser(HTMLParser):
         self.in_p: bool = False
         self.in_span: bool = False
         self.buf: list[str] = []
-        self.current: Optional[dict[str, Any]] = None
+        self.current: dict[str, Any] | None = None
         self.resoluciones: list[dict[str, Any]] = []
-        self._last_resolucion: Optional[dict[str, Any]] = None
+        self._last_resolucion: dict[str, Any] | None = None
 
-    def handle_starttag(self, tag: str, attrs: list[tuple[str, Optional[str]]]) -> None:
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         attrs_dict = dict(attrs)
         if tag == "h5":
             self.in_h5 = True
@@ -198,7 +200,7 @@ class ResolucionesParser(HTMLParser):
         return " ".join("".join(chunks).split())
 
     @staticmethod
-    def _extract_numero(titulo: str) -> Optional[int]:
+    def _extract_numero(titulo: str) -> int | None:
         m = re.search(r"N[°º]\s*(\d+)", titulo)
         return int(m.group(1)) if m else None
 
@@ -220,7 +222,7 @@ def parse_resoluciones(html_text: str) -> list[dict[str, Any]]:
 
 def load_index(path: str) -> dict[str, Any]:
     if os.path.exists(path):
-        with open(path, "r", encoding="utf-8") as f:
+        with open(path, encoding="utf-8") as f:
             return json.load(f)
     return {}
 
@@ -266,7 +268,7 @@ def notify_toast(titulo: str, mensaje: str, url: str) -> bool:
         return False
 
 
-def _enviar_email(cfg: dict[str, Any], asunto: str, cuerpo_plano: str, cuerpo_html: Optional[str] = None) -> bool:
+def _enviar_email(cfg: dict[str, Any], asunto: str, cuerpo_plano: str, cuerpo_html: str | None = None) -> bool:
     import smtplib
     from email.message import EmailMessage
 
@@ -314,7 +316,7 @@ def _enviar_email(cfg: dict[str, Any], asunto: str, cuerpo_plano: str, cuerpo_ht
     except smtplib.SMTPException as e:
         log.error("Error SMTP: %s", e)
         return False
-    except (OSError, TimeoutError) as e:
+    except OSError as e:
         log.error("Error de red enviando email: %s", e)
         return False
     finally:
@@ -354,7 +356,7 @@ def check_once(cfg: dict[str, Any], notificar: bool = True) -> tuple[list[dict[s
             download_pdf(r["url"], pdf_path)
             r["archivo_local"] = os.path.relpath(pdf_path, BASE_DIR)
             r["texto"] = extract_pdf_text(pdf_path)
-        except (OSError, TimeoutError) as e:
+        except OSError as e:
             log.error("Error descargando %s: %s", r["url"], e)
         index[clave] = r
         nuevas.append(r)
@@ -402,13 +404,13 @@ def buscar(cfg: dict[str, Any], query: str) -> None:
             registro["anio"] = anyo
             registro["descargada"] = False
             combinado[clave] = registro
-    except (OSError, TimeoutError) as e:
+    except OSError as e:
         log.warning("No se pudo acceder a la web del SII: %s", e)
 
     q = query.lower()
     palabras = [p for p in q.split() if p]
     coincidencias: list[dict[str, Any]] = []
-    for clave, r in combinado.items():
+    for r in combinado.values():
         campos = " ".join([
             str(r.get("numero", "")),
             r.get("titulo", ""),
@@ -458,7 +460,7 @@ def _anyos_indexados() -> list[int]:
     return sorted(anios)
 
 
-def buscar_global(cfg: dict[str, Any], query: str, desde: Optional[int] = None, hasta: Optional[int] = None) -> None:
+def buscar_global(cfg: dict[str, Any], query: str, desde: int | None = None, hasta: int | None = None) -> None:
     palabras = [p.lower() for p in query.split() if p]
     if not palabras:
         log.warning("Especifica una palabra o palabras a buscar.")
@@ -527,7 +529,7 @@ def lce_cargar(cfg: dict[str, Any], anyo: int) -> list[dict[str, Any]]:
     cache = os.path.join(LCE_DIR, f"lce_{anyo}.json")
     asegurar_dirs()
     if os.path.exists(cache):
-        with open(cache, "r", encoding="utf-8") as f:
+        with open(cache, encoding="utf-8") as f:
             return json.load(f)
     html_text = fetch_html(lce_url_anyo(cfg, anyo))
     filas = parse_lce(html_text)
@@ -561,7 +563,7 @@ def parse_lce(html_text: str) -> list[dict[str, Any]]:
     return filas
 
 
-def normalizar_rut(s: str) -> str:
+def normalizar_rut(s: str | None) -> str:
     t = re.sub(r"[^0-9kK]", "", str(s or "")).upper()
     if not t:
         return ""
@@ -570,7 +572,7 @@ def normalizar_rut(s: str) -> str:
 
 
 def lce_imprimir(empresa: dict[str, Any]) -> None:
-    log.info("%4d | RUT %-14s | Res. %4d | %s | %s",
+    log.info("%4d | RUT %-14s | Res. %4s | %s | %s",
              empresa["n"], empresa["rut"], empresa["nres"], empresa["fecha"], empresa["razon"])
 
 
@@ -578,7 +580,7 @@ def lce_listar(cfg: dict[str, Any]) -> None:
     anyo = int(cfg.get("lce_anyo", 2025))
     try:
         empresas = lce_cargar(cfg, anyo)
-    except (OSError, TimeoutError) as e:
+    except OSError as e:
         log.error("No se pudo obtener las empresas del año %d: %s", anyo, e)
         return
     log.info("%d empresa(s) inscritas en LCE para el año %d:\n", len(empresas), anyo)
@@ -594,7 +596,7 @@ def lce_buscar(cfg: dict[str, Any], query: str) -> None:
         return
     try:
         empresas = lce_cargar(cfg, anyo)
-    except (OSError, TimeoutError) as e:
+    except OSError as e:
         log.error("No se pudo obtener las empresas del año %d: %s", anyo, e)
         return
     qnorm = normalizar_rut(q)
@@ -635,12 +637,9 @@ def lce_cambiar_anyo(cfg: dict[str, Any], anyo: str) -> None:
     log.info("Año LCE cambiado a %d.", anyo_int)
 
 
-LCE_TODOS = os.path.join(LCE_DIR, "lce_todos.json")
-
-
-def lce_todos_cargar() -> Optional[dict[str, list[dict[str, Any]]]]:
+def lce_todos_cargar() -> dict[str, list[dict[str, Any]]] | None:
     if os.path.exists(LCE_TODOS):
-        with open(LCE_TODOS, "r", encoding="utf-8") as f:
+        with open(LCE_TODOS, encoding="utf-8") as f:
             return json.load(f)
     return None
 
@@ -648,9 +647,9 @@ def lce_todos_cargar() -> Optional[dict[str, list[dict[str, Any]]]]:
 def lce_actualizar_todos(cfg: dict[str, Any]) -> dict[str, list[dict[str, Any]]]:
     asegurar_dirs()
     desde = 2006
-    hasta = int(datetime.now().year) + 1
+    hasta = datetime.now().year + 1
     todos: dict[str, list[dict[str, Any]]] = {}
-    errores: list[Any] = []
+    errores: list[str] = []
     for anyo in range(hasta, desde - 1, -1):
         try:
             filas = lce_cargar(cfg, anyo)
@@ -658,19 +657,19 @@ def lce_actualizar_todos(cfg: dict[str, Any]) -> dict[str, list[dict[str, Any]]]
                 f["anio"] = anyo
             todos[str(anyo)] = filas
         except urllib.error.HTTPError:
-            errores.append(anyo)
-        except (OSError, TimeoutError) as e:
+            errores.append(str(anyo))
+        except OSError as e:
             errores.append(f"{anyo} ({e})")
     with open(LCE_TODOS, "w", encoding="utf-8") as f:
         json.dump(todos, f, ensure_ascii=False, indent=2)
     total = sum(len(v) for v in todos.values())
     log.info("Se guardaron %d años y %d empresas en %s.", len(todos), total, LCE_TODOS)
     if errores:
-        log.warning("Años sin datos: %s", ", ".join(str(e) for e in sorted(errores)))
+        log.warning("Años sin datos: %s", ", ".join(sorted(errores)))
     return todos
 
 
-def lce_reportar_todos(cfg: dict[str, Any], query: Optional[str], solo_resumen: bool = False) -> None:
+def lce_reportar_todos(cfg: dict[str, Any], query: str | None, solo_resumen: bool = False) -> None:
     todos = lce_todos_cargar()
     if not todos:
         log.warning("No existe %s. Ejecuta 'lceall' para descargar todos los años primero.", LCE_TODOS)
@@ -714,7 +713,7 @@ def lce_buscar_todos(cfg: dict[str, Any], query: str) -> None:
     coinc.sort(key=lambda x: (-int(x[0]), -(x[1].get("n") or 0)))
     log.info("%d resultado(s) para '%s' en todos los años:\n", len(coinc), q)
     for anyo_str, e in coinc:
-        log.info("Año %s | N° %4d | RUT %-14s | Res. %4d | %s | %s",
+        log.info("Año %s | N° %4d | RUT %-14s | Res. %4s | %s | %s",
                  anyo_str, e["n"], e["rut"], e["nres"], e["fecha"], e["razon"])
     resols = sorted({e["nres"] for _, e in coinc})
     log.info("\nN° de resolución asociada: %s", " / ".join(resols))
@@ -726,9 +725,10 @@ def listar(cfg: dict[str, Any]) -> None:
     if not index:
         log.warning("Índice vacío. Ejecuta primero: python sii_resoluciones.py --init")
         return
-    for clave, r in sorted(index.items(), key=lambda kv: kv[1].get("numero") or 0, reverse=True):
+    for r in sorted(index.values(), key=lambda x: x.get("numero") or 0, reverse=True):
         texto = " [con texto]" if r.get("texto") else " [sin texto]"
-        log.info("N° %4d | %s | %s%s", r.get("numero"), r.get("fecha"), r.get("titulo"), texto)
+        num = r.get("numero") if r.get("numero") is not None else "-"
+        log.info("N° %4s | %s | %s%s", num, r.get("fecha") or "-", r.get("titulo") or "-", texto)
 
 
 def test_alert(cfg: dict[str, Any]) -> None:
@@ -813,7 +813,7 @@ def configurar_email(cfg: dict[str, Any]) -> None:
 def _leer_estado_reporte() -> dict[str, Any]:
     if os.path.exists(ESTADO_REPORTE):
         try:
-            with open(ESTADO_REPORTE, "r", encoding="utf-8") as f:
+            with open(ESTADO_REPORTE, encoding="utf-8") as f:
                 return json.load(f)
         except (json.JSONDecodeError, OSError) as e:
             log.warning("Error leyendo estado del reporte: %s", e)
@@ -841,20 +841,22 @@ def enviar_reporte_diario(cfg: dict[str, Any]) -> bool:
         log.info("Reporte diario: sin resoluciones nuevas, no se envía.")
         return False
 
-    def escapar(t: Optional[str]) -> str:
-        return (t or "").replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+    def escapar(t: str | None) -> str:
+        return html.escape(t or "", quote=True)
 
     filas_plano: list[str] = []
     filas_html: list[str] = []
     for r in nuevas:
         num = r.get("numero") or "?"
         fecha = r.get("fecha") or ""
-        titulo = escapar(r.get("titulo"))
+        titulo_plano = r.get("titulo") or ""
+        titulo_html = escapar(titulo_plano)
         url = r.get("url") or ""
-        filas_plano.append(f"N° {num} | {fecha} | {titulo} | {url}")
+        url_html = escapar(url)
+        filas_plano.append(f"N° {num} | {fecha} | {titulo_plano} | {url}")
         filas_html.append(
-            f"<tr><td>{num}</td><td>{fecha}</td><td>{titulo}</td>"
-            f"<td><a href='{url}'>Abrir PDF</a></td></tr>"
+            f"<tr><td>{num}</td><td>{fecha}</td><td>{titulo_html}</td>"
+            f"<td><a href='{url_html}'>Abrir PDF</a></td></tr>"
         )
 
     n = len(nuevas)
@@ -900,7 +902,7 @@ def _reporte_si_procede(cfg: dict[str, Any], registrar: Any) -> None:
             notify_toast("Reporte Diario SII", "Reporte diario enviado correctamente.", "")
         else:
             registrar("Reporte diario no enviado (sin resoluciones nuevas).")
-    except (OSError, TimeoutError) as e:
+    except OSError as e:
         registrar(f"Error en reporte diario: {e}")
 
 
@@ -963,9 +965,9 @@ def abrir_pdf(cfg: dict[str, Any], n: str) -> None:
         r = next((v for v in idx.values() if v.get("numero") == int(n)), None)
     ruta = ruta_local(r.get("archivo_local")) if r else None
     if ruta and os.path.exists(ruta):
-        if platform.system() == "Windows":
+        if sys.platform == "win32":
             os.startfile(ruta)
-        elif platform.system() == "Darwin":
+        elif sys.platform == "darwin":
             subprocess.Popen(["open", ruta])
         else:
             subprocess.Popen(["xdg-open", ruta])
@@ -1018,9 +1020,6 @@ Comandos:
 """)
 
 
-
-
-
 def menu(cfg: dict[str, Any]) -> None:
     while True:
         try:
@@ -1037,7 +1036,7 @@ def menu(cfg: dict[str, Any]) -> None:
             break
         try:
             if c in ("ayuda", "help", "?", "menu", "m"):
-                mostrar_ayuda() if c in ("ayuda", "help", "?") else _mostrar_menu(cfg)
+                mostrar_ayuda()
             elif c in ("l", "listar", "lista"):
                 listar(cfg)
             elif c in ("n", "nuevas", "once", "revisar"):
@@ -1058,7 +1057,7 @@ def menu(cfg: dict[str, Any]) -> None:
                         if not query:
                             raise ValueError
                         buscar_global(cfg, query, desde, hasta)
-                    except ValueError:
+                    except (ValueError, IndexError):
                         log.warning("Uso: bg <palabra> <año_desde> <año_hasta>  ej: bg iva 2024 2026")
                 else:
                     log.warning("Uso: bg <palabra> <año_desde> <año_hasta>  ej: bg iva 2024 2026")
@@ -1113,17 +1112,16 @@ def menu(cfg: dict[str, Any]) -> None:
                 log.warning("Comando no reconocido. Escribe 'ayuda'.")
         except ValueError:
             log.warning("'%s' no es un número válido.", resto)
-        except (OSError, TimeoutError) as e:
+        except OSError as e:
             log.error("Error: %s", e)
 
 
-
-def monitor(cfg: dict[str, Any], intervalo: float, logfile: Optional[str] = None) -> None:
+def monitor(cfg: dict[str, Any], intervalo: float, logfile: str | None = None) -> None:
     if logfile is None:
         logfile = MONITOR_LOG
     asegurar_dirs()
 
-    file_handler: Optional[logging.FileHandler] = None
+    file_handler: logging.FileHandler | None = None
     if logfile:
         file_handler = logging.FileHandler(logfile, encoding="utf-8")
         file_handler.setFormatter(logging.Formatter("%(asctime)s [%(levelname)s] %(message)s", "%Y-%m-%d %H:%M:%S"))
@@ -1140,7 +1138,7 @@ def monitor(cfg: dict[str, Any], intervalo: float, logfile: Optional[str] = None
             nuevas, total = check_once(cfg_actual, notificar=True)
             registrar(f"Revisión OK. {len(nuevas)} nueva(s), {total} en total. Año: {get_anyo(cfg_actual)}")
             _reporte_si_procede(cfg_actual, registrar)
-        except (OSError, TimeoutError) as e:
+        except OSError as e:
             registrar(f"Error en revisión: {e}")
         tiempo = intervalo * 60 - (time.time() - inicio)
         if tiempo > 0:
@@ -1151,17 +1149,17 @@ def _monitor_activo(pid_file: str) -> bool:
     if not os.path.exists(pid_file):
         return False
     try:
-        with open(pid_file, "r", encoding="utf-8") as f:
+        with open(pid_file, encoding="utf-8") as f:
             pid = int(f.read().strip())
     except (ValueError, OSError):
         return False
     if pid <= 0:
         return False
-    if platform.system() != "Windows":
+    if sys.platform != "win32":
         try:
             os.kill(pid, 0)
             return True
-        except (OSError, ProcessLookupError):
+        except OSError:
             return False
     try:
         import ctypes

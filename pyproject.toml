@@ -1,19 +1,25 @@
 [project]
 name = "sii-resoluciones"
 version = "1.0.0"
-description = "Monitor de resoluciones del SII de Chile - Descarga, indexa y notifica resoluciones normativas"
+description = "Monitor de resoluciones del SII de Chile - Descarga, indexa y notifica resoluciones normativas y empresas autorizadas LCE"
 requires-python = ">=3.10"
 readme = "README.md"
-license = {text = "MIT"}
+license = {file = "LICENSE"}
 authors = [
-    {name = "Monitor Resoluciones SII"},
+    {name = "Luis Felipe Muñoz Valenzuela"},
 ]
+keywords = ["sii", "chile", "resoluciones", "lce", "tributario", "automation", "cli", "pdf"]
 
 dependencies = [
     "pypdf>=5.0",
     "python-dotenv>=1.0",
     "winotify>=1.0; sys_platform == 'win32'",
 ]
+
+[project.urls]
+Homepage = "https://github.com/lfmvcm/RevResol"
+Repository = "https://github.com/lfmvcm/RevResol"
+Issues = "https://github.com/lfmvcm/RevResol/issues"
 
 [project.optional-dependencies]
 dev = [
@@ -28,10 +34,14 @@ sii-resoluciones = "sii_resoluciones:main"
 
 [build-system]
 requires = ["setuptools>=68.0"]
-build-backend = "setuptools.backends._legacy:_Backend"
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+py-modules = ["sii_resoluciones"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["."]
 addopts = ["-v", "--tb=short"]
 
 [tool.mypy]

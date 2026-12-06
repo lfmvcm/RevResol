@@ -1,18 +1,14 @@
 """Tests unitarios para sii_resoluciones.py"""
 import json
 import os
-import sys
-import tempfile
-from unittest.mock import MagicMock, patch
-
-import pytest
-
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from unittest.mock import patch
 
 from sii_resoluciones import (
     CONFIG_DEFAULT,
     MESES,
     ResolucionesParser,
+    lce_imprimir,
+    listar,
     load_config,
     load_index,
     normalizar_rut,
@@ -236,3 +232,38 @@ class TestIndex:
         index_file.write_text(json.dumps(data))
         idx = load_index(str(index_file))
         assert idx["reso1.pdf"]["numero"] == 1
+
+
+class TestFormatoSalida:
+    def test_lce_imprimir_nres_string(self, caplog):
+        empresa = {
+            "n": 1,
+            "rut": "76000000-1",
+            "razon": "EMPRESA TEST SPA",
+            "nres": "02",
+            "fecha": "03-01-2025",
+        }
+        with caplog.at_level("INFO"):
+            lce_imprimir(empresa)
+        assert "Res.   02" in caplog.text
+        assert "EMPRESA TEST SPA" in caplog.text
+
+    def test_listar_acepta_numero_none(self, tmp_path, caplog):
+        index_file = tmp_path / "index_2026.json"
+        data = {
+            "reso_sin_num.pdf": {
+                "numero": None,
+                "fecha": "",
+                "titulo": "Resolución sin número",
+                "texto": "",
+            }
+        }
+        index_file.write_text(json.dumps(data), encoding="utf-8")
+        cfg = {
+            "url_base": "https://www.sii.cl/normativa_legislacion/resoluciones/2026/res_ind2026.htm",
+            "indice": str(index_file),
+            "carpeta_pdfs": str(tmp_path),
+        }
+        with caplog.at_level("INFO"):
+            listar(cfg)
+        assert "Resolución sin número" in caplog.text

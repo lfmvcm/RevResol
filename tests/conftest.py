@@ -1,11 +1,7 @@
 """Fixtures compartidos para tests."""
-import os
-import sys
-from unittest.mock import patch
+import json
 
 import pytest
-
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 
 @pytest.fixture
@@ -30,8 +26,6 @@ def sample_config():
 @pytest.fixture
 def tmp_config(tmp_path, sample_config):
     """Config temporal para tests de archivo."""
-    import json
-
     config_file = tmp_path / "config.json"
     config_file.write_text(json.dumps(sample_config))
     return config_file
